@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Depo">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>Depo</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,Helvetica,Arial,sans-serif;background:#f2f2f7;color:#111;padding-bottom:80px}
+header{background:#0a6b3d;color:#fff;padding:env(safe-area-inset-top) 16px 12px;padding-top:calc(env(safe-area-inset-top) + 12px);font-size:20px;font-weight:700}
+.tab{display:none;padding:14px}
+.tab.active{display:block}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #ddd;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;padding:14px 4px;border:0;background:none;font-size:15px;color:#666}
+nav button.active{color:#0a6b3d;font-weight:700}
+.card{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+label{display:block;font-size:13px;color:#555;margin:10px 0 4px}
+input,select,textarea{width:100%;padding:12px;font-size:17px;border:1px solid #ccc;border-radius:10px;background:#fff}
+button.main{width:100%;margin-top:14px;padding:14px;font-size:17px;font-weight:700;background:#0a6b3d;color:#fff;border:0;border-radius:10px}
+button.small{padding:8px 12px;border:0;border-radius:8px;background:#e5e5ea;font-size:14px}
+button.del{background:#ffdede;color:#b00020}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #eee}
+.row:last-child{border-bottom:0}
+.big{font-size:26px;font-weight:800;color:#0a6b3d}
+.muted{color:#777;font-size:13px}
+.tot{display:flex;justify-content:space-between;padding:6px 0;font-size:17px}
+</style>
+</head>
+<body>
+<header>Depo</header>
+
+<div id="t-gir" class="tab active">
+  <div class="card">
+    <label>Tarih</label>
+    <input type="date" id="gTarih">
+    <label>Müşteri</label>
+    <select id="gMusteri"></select>
+    <label>Ödeme şekli</label>
+    <select id="gTur">
+      <option>Nakit</option>
+      <option>Kredi Kartı</option>
+      <option>Havale</option>
+      <option>Mail Order</option>
+      <option>Çek</option>
+    </select>
+    <label>Tutar (TL)</label>
+    <input type="number" id="gTutar" inputmode="decimal" placeholder="0,00">
+    <label>Not (isteğe bağlı)</label>
+    <input type="text" id="gNot">
+    <button class="main" onclick="tahsilatEkle()">Kaydet</button>
+  </div>
+</div>
+
+<div id="t-gun" class="tab">
+  <div class="card">
+    <label>Gün</label>
+    <input type="date" id="rTarih" onchange="gunGoster()">
+  </div>
+  <div class="card">
+    <div class="muted">Günün toplamı</div>
+    <div class="big" id="rToplam">0,00 TL</div>
+    <div id="rTurler" style="margin-top:10px"></div>
+  </div>
+  <div class="card" id="rListe"></div>
+</div>
+
+<div id="t-must" class="tab">
+  <div class="card">
+    <label>Yeni müşteri adı</label>
+    <input type="text" id="mAd">
+    <button class="main" onclick="musteriEkle()">Müşteri ekle</button>
+  </div>
+  <div class="card">
+    <label>Birden fazla isim ekle (her satıra bir isim)</label>
+    <textarea id="mToplu" rows="5"></textarea>
+    <button class="main" onclick="topluEkle()">Hepsini ekle</button>
+  </div>
+  <div class="card" id="mListe"></div>
+</div>
+
+<div id="t-yedek" class="tab">
+  <div class="card">
+    <p>Verilerini bir dosyaya yedekle. Telefonu değiştirirsen ya da veriler silinirse bu dosyadan geri yükleyebilirsin.</p>
+    <button class="main" onclick="yedekAl()">Yedek al</button>
+    <label style="margin-top:18px">Yedekten yükle</label>
+    <input type="file" id="yedekDosya" accept=".json" onchange="yedekYukle(event)">
+  </div>
+</div>
+
+<nav>
+  <button class="active" onclick="sekme('gir',this)">Tahsilat</button>
+  <button onclick="sekme('gun',this)">Gün Sonu</button>
+  <button onclick="sekme('must',this)">Müşteriler</button>
+  <button onclick="sekme('yedek',this)">Yedek</button>
+</nav>
+
+<script>
+var D = JSON.parse(localStorage.getItem('tahsilatVeri') || '{"musteriler":[],"tahsilatlar":[]}');
+function kaydet(){ localStorage.setItem('tahsilatVeri', JSON.stringify(D)); }
+function bugun(){ var d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); }
+function para(n){ return Number(n).toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2})+' TL'; }
+function yeniId(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+function ad(id){ var m=D.musteriler.find(function(x){return x.id===id}); return m?m.ad:'(silinmiş müşteri)'; }
+
+function sekme(ad,btn){
+  document.querySelectorAll('.tab').forEach(function(t){t.classList.remove('active')});
+  document.getElementById('t-'+ad).classList.add('active');
+  document.querySelectorAll('nav button').forEach(function(b){b.classList.remove('active')});
+  btn.classList.add('active');
+  if(ad==='gun') gunGoster();
+  if(ad==='must') musteriListele();
+  if(ad==='gir') musteriSecimYenile();
+}
+
+function musteriSecimYenile(){
+  var s=document.getElementById('gMusteri');
+  var sirali=D.musteriler.slice().sort(function(a,b){return a.ad.localeCompare(b.ad,'tr')});
+  s.innerHTML = sirali.length ? sirali.map(function(m){return '<option value="'+m.id+'">'+esc(m.ad)+'</option>'}).join('') : '<option value="">Önce müşteri ekle</option>';
+}
+function esc(t){ return String(t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]}); }
+
+function tahsilatEkle(){
+  var mid=document.getElementById('gMusteri').value;
+  var tutar=parseFloat(String(document.getElementById('gTutar').value).replace(',','.'));
+  if(!mid){ alert('Önce Müşteriler sekmesinden müşteri ekle.'); return; }
+  if(!tutar || tutar<=0){ alert('Tutarı gir.'); return; }
+  D.tahsilatlar.push({id:yeniId(),tarih:document.getElementById('gTarih').value||bugun(),musteri:mid,tur:document.getElementById('gTur').value,tutar:tutar,not:document.getElementById('gNot').value});
+  kaydet();
+  document.getElementById('gTutar').value='';
+  document.getElementById('gNot').value='';
+  alert('Kaydedildi.');
+}
+
+function gunGoster(){
+  var t=document.getElementById('rTarih').value||bugun();
+  document.getElementById('rTarih').value=t;
+  var liste=D.tahsilatlar.filter(function(x){return x.tarih===t});
+  var toplam=0, turler={'Nakit':0,'Kredi Kartı':0,'Havale':0,'Mail Order':0,'Çek':0};
+  liste.forEach(function(x){ toplam+=x.tutar; turler[x.tur]=(turler[x.tur]||0)+x.tutar; });
+  document.getElementById('rToplam').textContent=para(toplam);
+  document.getElementById('rTurler').innerHTML=Object.keys(turler).map(function(k){return '<div class="tot"><span>'+k+'</span><b>'+para(turler[k])+'</b></div>'}).join('');
+  document.getElementById('rListe').innerHTML = liste.length ? liste.map(function(x){
+    return '<div class="row"><div><b>'+esc(ad(x.musteri))+'</b><div class="muted">'+x.tur+(x.not?' · '+esc(x.not):'')+'</div></div><div><b>'+para(x.tutar)+'</b> <button class="small del" onclick="tahsilatSil(\''+x.id+'\')">Sil</button></div></div>';
+  }).join('') : '<div class="muted">Bu güne ait tahsilat yok.</div>';
+}
+function tahsilatSil(id){
+  if(!confirm('Bu tahsilat silinsin mi?')) return;
+  D.tahsilatlar=D.tahsilatlar.filter(function(x){return x.id!==id});
+  kaydet(); gunGoster();
+}
+
+function musteriEkle(){
+  var a=document.getElementById('mAd').value.trim();
+  if(!a) return;
+  D.musteriler.push({id:yeniId(),ad:a});
+  document.getElementById('mAd').value='';
+  kaydet(); musteriListele();
+}
+function topluEkle(){
+  var satirlar=document.getElementById('mToplu').value.split('\n');
+  satirlar.forEach(function(s){ s=s.trim(); if(s) D.musteriler.push({id:yeniId(),ad:s}); });
+  document.getElementById('mToplu').value='';
+  kaydet(); musteriListele();
+}
+function musteriListele(){
+  var sirali=D.musteriler.slice().sort(function(a,b){return a.ad.localeCompare(b.ad,'tr')});
+  document.getElementById('mListe').innerHTML = sirali.length ? sirali.map(function(m){
+    return '<div class="row"><span>'+esc(m.ad)+'</span><button class="small del" onclick="musteriSil(\''+m.id+'\')">Sil</button></div>';
+  }).join('') : '<div class="muted">Henüz müşteri yok.</div>';
+}
+function musteriSil(id){
+  if(!confirm('Bu müşteri silinsin mi? Eski tahsilat kayıtları kalır.')) return;
+  D.musteriler=D.musteriler.filter(function(x){return x.id!==id});
+  kaydet(); musteriListele();
+}
+
+function yedekAl(){
+  var blob=new Blob([JSON.stringify(D)],{type:'application/json'});
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='tahsilat-yedek-'+bugun()+'.json';
+  a.click();
+}
+function yedekYukle(e){
+  var f=e.target.files[0]; if(!f) return;
+  var r=new FileReader();
+  r.onload=function(){
+    try{
+      var v=JSON.parse(r.result);
+      if(!v.musteriler||!v.tahsilatlar) throw 1;
+      if(!confirm('Mevcut veriler silinip yedekteki veriler yüklenecek. Emin misin?')) return;
+      D=v; kaydet(); alert('Yedek yüklendi.');
+    }catch(x){ alert('Bu dosya geçerli bir yedek değil.'); }
+  };
+  r.readAsText(f);
+}
+
+document.getElementById('gTarih').value=bugun();
+document.getElementById('rTarih').value=bugun();
+musteriSecimYenile();
+</script>
+</body>
+</html>
