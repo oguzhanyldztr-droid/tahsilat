@@ -4,9 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Depo">
+<meta name="apple-mobile-web-app-title" content="Deppo">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>Depo</title>
+<title>Deppo</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;font-family:-apple-system,Helvetica,Arial,sans-serif;background:#f2f2f7;color:#111;padding-bottom:80px}
@@ -14,7 +14,7 @@ header{background:#0a6b3d;color:#fff;padding:env(safe-area-inset-top) 16px 12px;
 .tab{display:none;padding:14px}
 .tab.active{display:block}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #ddd;padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;padding:14px 4px;border:0;background:none;font-size:15px;color:#666}
+nav button{flex:1;padding:14px 2px;border:0;background:none;font-size:14px;color:#666}
 nav button.active{color:#0a6b3d;font-weight:700}
 .card{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
 label{display:block;font-size:13px;color:#555;margin:10px 0 4px}
@@ -30,7 +30,7 @@ button.del{background:#ffdede;color:#b00020}
 </style>
 </head>
 <body>
-<header>Depo</header>
+<header>Deppo</header>
 
 <div id="t-gir" class="tab active">
   <div class="card">
@@ -67,6 +67,22 @@ button.del{background:#ffdede;color:#b00020}
   <div class="card" id="rListe"></div>
 </div>
 
+<div id="t-ay" class="tab">
+  <div class="card">
+    <label>Ay</label>
+    <input type="month" id="aAy" onchange="ayGoster()">
+  </div>
+  <div class="card">
+    <div class="muted">Ayın toplamı</div>
+    <div class="big" id="aToplam">0,00 TL</div>
+    <div id="aTurler" style="margin-top:10px"></div>
+  </div>
+  <div class="card">
+    <div class="muted" style="margin-bottom:6px">Müşteriye göre</div>
+    <div id="aMusteriler"></div>
+  </div>
+</div>
+
 <div id="t-must" class="tab">
   <div class="card">
     <label>Yeni müşteri adı</label>
@@ -93,26 +109,30 @@ button.del{background:#ffdede;color:#b00020}
 <nav>
   <button class="active" onclick="sekme('gir',this)">Tahsilat</button>
   <button onclick="sekme('gun',this)">Gün Sonu</button>
+  <button onclick="sekme('ay',this)">Aylık</button>
   <button onclick="sekme('must',this)">Müşteriler</button>
   <button onclick="sekme('yedek',this)">Yedek</button>
 </nav>
 
 <script>
 var D = JSON.parse(localStorage.getItem('tahsilatVeri') || '{"musteriler":[],"tahsilatlar":[]}');
+var TURLER = ['Nakit','Kredi Kartı','Havale','Mail Order','Çek'];
 function kaydet(){ localStorage.setItem('tahsilatVeri', JSON.stringify(D)); }
 function bugun(){ var d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); }
 function para(n){ return Number(n).toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2})+' TL'; }
 function yeniId(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
 function ad(id){ var m=D.musteriler.find(function(x){return x.id===id}); return m?m.ad:'(silinmiş müşteri)'; }
+function esc(t){ return String(t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]}); }
 
-function sekme(ad,btn){
+function sekme(adi,btn){
   document.querySelectorAll('.tab').forEach(function(t){t.classList.remove('active')});
-  document.getElementById('t-'+ad).classList.add('active');
+  document.getElementById('t-'+adi).classList.add('active');
   document.querySelectorAll('nav button').forEach(function(b){b.classList.remove('active')});
   btn.classList.add('active');
-  if(ad==='gun') gunGoster();
-  if(ad==='must') musteriListele();
-  if(ad==='gir') musteriSecimYenile();
+  if(adi==='gun') gunGoster();
+  if(adi==='ay') ayGoster();
+  if(adi==='must') musteriListele();
+  if(adi==='gir') musteriSecimYenile();
 }
 
 function musteriSecimYenile(){
@@ -120,7 +140,6 @@ function musteriSecimYenile(){
   var sirali=D.musteriler.slice().sort(function(a,b){return a.ad.localeCompare(b.ad,'tr')});
   s.innerHTML = sirali.length ? sirali.map(function(m){return '<option value="'+m.id+'">'+esc(m.ad)+'</option>'}).join('') : '<option value="">Önce müşteri ekle</option>';
 }
-function esc(t){ return String(t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]}); }
 
 function tahsilatEkle(){
   var mid=document.getElementById('gMusteri').value;
@@ -134,18 +153,43 @@ function tahsilatEkle(){
   alert('Kaydedildi.');
 }
 
+function turToplamlari(liste){
+  var turler={}; TURLER.forEach(function(k){turler[k]=0});
+  var toplam=0;
+  liste.forEach(function(x){ toplam+=x.tutar; turler[x.tur]=(turler[x.tur]||0)+x.tutar; });
+  return {toplam:toplam,turler:turler};
+}
+function turHtml(turler){
+  return Object.keys(turler).map(function(k){return '<div class="tot"><span>'+k+'</span><b>'+para(turler[k])+'</b></div>'}).join('');
+}
+
 function gunGoster(){
   var t=document.getElementById('rTarih').value||bugun();
   document.getElementById('rTarih').value=t;
   var liste=D.tahsilatlar.filter(function(x){return x.tarih===t});
-  var toplam=0, turler={'Nakit':0,'Kredi Kartı':0,'Havale':0,'Mail Order':0,'Çek':0};
-  liste.forEach(function(x){ toplam+=x.tutar; turler[x.tur]=(turler[x.tur]||0)+x.tutar; });
-  document.getElementById('rToplam').textContent=para(toplam);
-  document.getElementById('rTurler').innerHTML=Object.keys(turler).map(function(k){return '<div class="tot"><span>'+k+'</span><b>'+para(turler[k])+'</b></div>'}).join('');
+  var s=turToplamlari(liste);
+  document.getElementById('rToplam').textContent=para(s.toplam);
+  document.getElementById('rTurler').innerHTML=turHtml(s.turler);
   document.getElementById('rListe').innerHTML = liste.length ? liste.map(function(x){
     return '<div class="row"><div><b>'+esc(ad(x.musteri))+'</b><div class="muted">'+x.tur+(x.not?' · '+esc(x.not):'')+'</div></div><div><b>'+para(x.tutar)+'</b> <button class="small del" onclick="tahsilatSil(\''+x.id+'\')">Sil</button></div></div>';
   }).join('') : '<div class="muted">Bu güne ait tahsilat yok.</div>';
 }
+
+function ayGoster(){
+  var ay=document.getElementById('aAy').value||bugun().slice(0,7);
+  document.getElementById('aAy').value=ay;
+  var liste=D.tahsilatlar.filter(function(x){return x.tarih.slice(0,7)===ay});
+  var s=turToplamlari(liste);
+  document.getElementById('aToplam').textContent=para(s.toplam);
+  document.getElementById('aTurler').innerHTML=turHtml(s.turler);
+  var m={};
+  liste.forEach(function(x){ m[x.musteri]=(m[x.musteri]||0)+x.tutar; });
+  var idler=Object.keys(m).sort(function(a,b){return m[b]-m[a]});
+  document.getElementById('aMusteriler').innerHTML = idler.length ? idler.map(function(id){
+    return '<div class="tot"><span>'+esc(ad(id))+'</span><b>'+para(m[id])+'</b></div>';
+  }).join('') : '<div class="muted">Bu aya ait tahsilat yok.</div>';
+}
+
 function tahsilatSil(id){
   if(!confirm('Bu tahsilat silinsin mi?')) return;
   D.tahsilatlar=D.tahsilatlar.filter(function(x){return x.id!==id});
@@ -200,6 +244,7 @@ function yedekYukle(e){
 
 document.getElementById('gTarih').value=bugun();
 document.getElementById('rTarih').value=bugun();
+document.getElementById('aAy').value=bugun().slice(0,7);
 musteriSecimYenile();
 </script>
 </body>
